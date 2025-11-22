@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lunar Lander - Joaquín López Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050505;
+            color: #00ff00;
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            touch-action: none; /* Prevenir zoom en móviles */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 800px;
+            max-height: 600px;
+            border: 2px solid #333;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.1);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            padding: 20px;
+            font-size: 16px;
+            text-shadow: 0 0 5px #00ff00;
+            z-index: 10;
+        }
+
+        .hud-value {
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        /* Pantallas de Mensajes (Start, Game Over, Win) */
+        #message-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        h1 {
+            font-size: 48px;
+            margin: 0 0 20px 0;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        .creator-tag {
+            font-size: 18px;
+            color: #fff;
+            margin-bottom: 40px;
+            border-bottom: 1px solid #00ff00;
+            padding-bottom: 5px;
+        }
+
+        button {
+            background: transparent;
+            border: 2px solid #00ff00;
+            color: #00ff00;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 24px;
+            padding: 15px 30px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.2s;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        button:hover {
+            background: #00ff00;
+            color: #000;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.8);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        /* Controles Móviles */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            height: 120px;
+            pointer-events: none; /* Los botones dentro sí tendrán eventos */
+            display: none; /* Se activa con JS si es táctil */
+            justify-content: space-between;
+            padding: 0 20px;
+            box-sizing: border-box;
+        }
+
+        .control-btn {
+            pointer-events: auto;
+            width: 80px;
+            height: 80px;
+            background: rgba(0, 255, 0, 0.1);
+            border: 2px solid rgba(0, 255, 0, 0.5);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            color: rgba(0, 255, 0, 0.8);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        .control-btn:active {
+            background: rgba(0, 255, 0, 0.4);
+        }
+
+        .control-group-left {
+            display: flex;
+            gap: 15px;
+        }
+
+        .blink {
+            animation: blinker 1s linear infinite;
+        }
+
+        @keyframes blinker {
+            50% { opacity: 0; }
+        }
+
+        .red-text { color: #ff3333; text-shadow: 0 0 5px #ff0000; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="ui-layer">
+            <div class="hud-top">
+                <div>SCORE: <span id="scoreVal" class="hud-value">0000</span></div>
+                <div>TIME: <span id="timeVal" class="hud-value">00:00</span></div>
+                <div>FUEL: <span id="fuelVal" class="hud-value">500</span></div>
+                <div style="font-size: 12px; opacity: 0.7;">Dev: Joaquín López</div>
+            </div>
+
+            <!-- Datos de vuelo en la parte superior derecha (simulación clásica) -->
+            <div style="position: absolute; top: 60px; right: 20px; text-align: right; font-size: 14px;">
+                <div>ALTITUDE: <span id="altVal">0</span></div>
+                <div>HORIZ. SPEED: <span id="hsVal">0</span></div>
+                <div>VERT. SPEED: <span id="vsVal">0</span></div>
+            </div>
+
+            <div id="mobile-controls">
+                <div class="control-group-left">
+                    <div class="control-btn" id="btn-left">←</div>
+                    <div class="control-btn" id="btn-right">→</div>
+                </div>
+                <div class="control-btn" id="btn-thrust" style="border-color: #ffaa00; color: #ffaa00;">🔥</div>
+            </div>
+        </div>
+
+        <div id="message-screen">
+            <h1>LUNAR LANDER</h1>
+            <div class="creator-tag">Creado por: Joaquín López</div>
+            <p id="mission-status" style="max-width: 80%; margin-bottom: 30px;">
+                MISIÓN: Aterriza en las zonas planas.<br>
+                Velocidad Vertical < 40<br>
+                Velocidad Horizontal < 20
+            </p>
+            <button id="start-btn">INSERT COIN / START</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * LUNAR LANDER - 1979 CLASSIC RECREATION
+ * Creado por: Joaquín López
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let animationId;
+let lastTime = 0;
+
+// Constantes del juego
+const GRAVITY = 30; // pixeles por segundo al cuadrado
+const THRUST_POWER = 80;
+const ROTATION_SPEED = 3; // radianes por segundo
+const LANDER_SCALE = 0.8;
+const MAX_LANDING_VELOCITY_Y = 45; // Tolerancia de aterrizaje
+const MAX_LANDING_VELOCITY_X = 30;
+const MAX_LANDING_ANGLE = 0.3; // Radianes (~17 grados)
+
+// Estado del juego
+const gameState = {
+    screen: 'MENU', // MENU, PLAYING, LANDED, CRASHED
+    score: 0,
+    time: 0,
+    fuel: 1000,
+    altitude: 0,
+    level: 1,
+    multiplier: 1
+};
+
+// Objeto Nave
+const lander = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    angle: -Math.PI / 2, // Apuntando hacia arriba
+    radius: 10,
+    thrusting: false,
+    rotatingLeft: false,
+    rotatingRight: false,
+    visible: true,
+    crashed: false
+};
+
+// Terreno
+let terrainPoints = [];
+let landingPads = []; // {x1, x2, y, multiplier}
+
+// Partículas (explosiones y humo)
+let particles = [];
+
+// --- AUDIO SYSTEM (Sintetizador Web Audio API) ---
+const AudioSys = {
+    ctx: null,
+    thrustOsc: null,
+    gainNode: null,
+    initialized: false,
+
+    init: function() {
+        if (this.initialized) return;
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+            this.initialized = true;
+        } catch (e) {
+            console.warn("Web Audio API no soportada");
+        }
+    },
+
+    playThrust: function() {
+        if (!this.initialized) return;
+        if (this.thrustOsc) return; // Ya está sonando
+
+        // Crear ruido blanco para el cohete
+        const bufferSize = this.ctx.sampleRate * 2; 
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+
+        // Filtro paso bajo para darle cuerpo de "motor"
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 800;
+
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.15;
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        noise.start();
+        this.thrustOsc = noise;
+        this.gainNode = gain;
+    },
+
+    stopThrust: function() {
+        if (this.thrustOsc) {
+            // Fade out rápido para evitar clics
+            this.gainNode.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+            this.thrustOsc.stop(this.ctx.currentTime + 0.1);
+            this.thrustOsc = null;
+            this.gainNode = null;
+        }
+    },
+
+    playTone: function(freq, type, duration) {
+        if (!this.initialized) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    },
+
+    playCrash: function() {
+        if (!this.initialized) return;
+        this.stopThrust();
+        // Ruido de explosión
+        const bufferSize = this.ctx.sampleRate;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i/bufferSize, 2); // Decay
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.5;
+        noise.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start();
+    },
+
+    playWin: function() {
+        if (!this.initialized) return;
+        this.stopThrust();
+        // Pequeña fanfarria retro
+        let now = this.ctx.currentTime;
+        [440, 554, 659, 880].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.1, now + i*0.1);
+            gain.gain.linearRampToValueAtTime(0, now + i*0.1 + 0.1);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i*0.1);
+            osc.stop(now + i*0.1 + 0.1);
+        });
+    }
+};
+
+// --- INPUT HANDLING ---
+const keys = {
+    ArrowUp: false,
+    ArrowLeft: false,
+    ArrowRight: false,
+    Space: false
+};
+
+window.addEventListener('keydown', (e) => {
+    if(e.code === 'Space') keys.ArrowUp = true; // Espacio también acelera
+    if(keys.hasOwnProperty(e.code)) keys[e.code] = true;
+});
+window.addEventListener('keyup', (e) => {
+    if(e.code === 'Space') keys.ArrowUp = false;
+    if(keys.hasOwnProperty(e.code)) keys[e.code] = false;
+});
+
+// Controles Táctiles
+const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+if (isMobile) {
+    document.getElementById('mobile-controls').style.display = 'flex';
+    
+    const bindTouch = (id, key) => {
+        const el = document.getElementById(id);
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+        el.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+    };
+
+    bindTouch('btn-left', 'ArrowLeft');
+    bindTouch('btn-right', 'ArrowRight');
+    bindTouch('btn-thrust', 'ArrowUp');
+}
+
+// --- GAME LOGIC ---
+
+function resetLander() {
+    lander.x = 100;
+    lander.y = 100;
+    lander.vx = 60; // Velocidad inicial hacia la derecha
+    lander.vy = 0;
+    lander.angle = -Math.PI / 2; // -90 grados (arriba)
+    lander.thrusting = false;
+    lander.visible = true;
+    lander.crashed = false;
+    gameState.fuel = 800; // Reset fuel por nivel
+}
+
+function generateTerrain() {
+    terrainPoints = [];
+    landingPads = [];
+    const width = canvas.width;
+    const height = canvas.height;
+    
+    let x = 0;
+    let y = height * 0.7; // Altura base
+    
+    terrainPoints.push({x: 0, y: height}); // Esquina inf izq
+    terrainPoints.push({x: x, y: y}); // Inicio
+
+    const padWidth = isMobile ? 60 : 50; // Zonas más grandes en móvil
+    let padsToCreate = 2;
+
+    while (x < width) {
+        // Decidir si hacemos una zona plana
+        if (padsToCreate > 0 && Math.random() < 0.2 && x > 100 && x < width - 100) {
+            // Zona de aterrizaje
+            const padX2 = Math.min(x + padWidth, width);
+            landingPads.push({
+                x1: x,
+                x2: padX2,
+                y: y,
+                multiplier: Math.random() > 0.5 ? 2 : 5 // Multiplicador de puntos
+            });
+            x = padX2;
+            terrainPoints.push({x: x, y: y});
+            padsToCreate--;
+        } else {
+            // Terreno irregular
+            const step = Math.random() * 40 + 20;
+            x += step;
+            // Variación de altura
+            y += (Math.random() - 0.5) * 80;
+            // Mantener dentro de límites razonables
+            y = Math.max(height * 0.3, Math.min(height - 20, y));
+            
+            if (x > width) x = width;
+            terrainPoints.push({x: x, y: y});
+        }
+    }
+
+    terrainPoints.push({x: width, y: height}); // Esquina inf der
+}
+
+function createExplosion(x, y) {
+    for (let i = 0; i < 40; i++) {
+        particles.push({
+            x: x,
+            y: y,
+            vx: (Math.random() - 0.5) * 100,
+            vy: (Math.random() - 0.5) * 100,
+            life: 1.0, // segundos
+            color: Math.random() > 0.5 ? '#fff' : '#ff0000'
+        });
+    }
+}
+
+function createThrustParticles(x, y, angle) {
+    // Generar partículas en la dirección opuesta al empuje
+    const speed = 150;
+    const spread = 0.5;
+    const pAngle = angle + Math.PI + (Math.random() - 0.5) * spread;
+    particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(pAngle) * speed,
+        vy: Math.sin(pAngle) * speed,
+        life: 0.2,
+        color: '#aaaaaa'
+    });
+}
+
+function checkCollision() {
+    // 1. Verificar colisión simple con los bordes de la pantalla
+    if (lander.x < 0 || lander.x > canvas.width || lander.y < 0) {
+        // Fuera de limites (arriba o lados) - para simplificar, rebote suave o nada
+        if(lander.x < 0) { lander.x = 0; lander.vx *= -0.5; }
+        if(lander.x > canvas.width) { lander.x = canvas.width; lander.vx *= -0.5; }
+        if(lander.y < 0) { lander.y = 0; lander.vy = 0; }
+    }
+
+    // 2. Colisión Terreno
+    // Iterar sobre segmentos de terreno
+    for (let i = 1; i < terrainPoints.length - 1; i++) {
+        const p1 = terrainPoints[i];
+        const p2 = terrainPoints[i+1];
+        
+        // Verificar si la nave está horizontalmente dentro de este segmento
+        if (lander.x >= p1.x && lander.x <= p2.x) {
+            // Interpolar altura del terreno en lander.x
+            const t = (lander.x - p1.x) / (p2.x - p1.x);
+            const terrainY = p1.y + t * (p2.y - p1.y);
+
+            // La nave toca el suelo (considerando radio simple)
+            if (lander.y + 10 >= terrainY) {
+                
+                // Verificar si es una plataforma (p1.y == p2.y)
+                const isPad = Math.abs(p1.y - p2.y) < 1;
+                
+                if (isPad) {
+                    validateLanding(p1.y);
+                } else {
+                    crash();
+                }
+                return;
+            }
+        }
+    }
+}
+
+function validateLanding(groundY) {
+    // Convertir ángulo a rango -PI a PI
+    let normalizedAngle = lander.angle % (Math.PI * 2);
+    if (normalizedAngle > Math.PI) normalizedAngle -= Math.PI * 2;
+    if (normalizedAngle < -Math.PI) normalizedAngle += Math.PI * 2;
+    // Buscamos que esté cerca de -PI/2 (-90 deg)
+    const angleDiff = Math.abs(normalizedAngle - (-Math.PI/2));
+
+    const safeSpeedX = Math.abs(lander.vx) < MAX_LANDING_VELOCITY_X;
+    const safeSpeedY = Math.abs(lander.vy) < MAX_LANDING_VELOCITY_Y;
+    const safeAngle = angleDiff < MAX_LANDING_ANGLE;
+
+    lander.y = groundY - 10; // Posicionar visualmente
+    lander.vy = 0;
+    lander.vx = 0;
+
+    if (safeSpeedX && safeSpeedY && safeAngle) {
+        // ÉXITO
+        gameState.screen = 'LANDED';
+        AudioSys.playWin();
+        // Calcular puntaje
+        const fuelBonus = Math.floor(gameState.fuel * 0.5);
+        const landingScore = 50 * gameState.level;
+        gameState.score += landingScore + fuelBonus;
+        
+        showMessage(`¡ATERRIZAJE EXITOSO!\n\nBONUS COMBUSTIBLE: ${fuelBonus}\nPUNTUACIÓN: ${gameState.score}`, true);
+    } else {
+        // FALLO (Demasiado rápido o chueco)
+        let reason = "CHOQUE: ";
+        if (!safeSpeedY) reason += "¡MUY RÁPIDO! ";
+        if (!safeAngle) reason += "¡MALA INCLINACIÓN! ";
+        crash(reason);
+    }
+}
+
+function crash(msg) {
+    lander.crashed = true;
+    lander.visible = false;
+    gameState.screen = 'CRASHED';
+    AudioSys.playCrash();
+    createExplosion(lander.x, lander.y);
+    gameState.fuel = Math.max(0, gameState.fuel - 200); // Penalización
+    showMessage(msg || "¡TE HAS ESTRELLADO!\nLA NAVE EXPLOTÓ", true);
+}
+
+function showMessage(text, isNextLevel) {
+    const screen = document.getElementById('message-screen');
+    const title = screen.querySelector('h1');
+    const msg = document.getElementById('mission-status');
+    const btn = document.getElementById('start-btn');
+
+    screen.style.display = 'flex';
+    title.innerText = gameState.screen === 'LANDED' ? 'MISIÓN CUMPLIDA' : 'GAME OVER';
+    if(gameState.screen === 'CRASHED') title.innerText = 'MISIÓN FALLIDA';
+
+    msg.innerText = text;
+    
+    if (isNextLevel && gameState.screen === 'LANDED') {
+        btn.innerText = "SIGUIENTE NIVEL";
+        btn.onclick = () => {
+            gameState.level++;
+            resetGame(true);
+        };
+    } else {
+        btn.innerText = "REINTENTAR";
+        btn.onclick = () => resetGame(false);
+    }
+}
+
+function resetGame(keepScore) {
+    document.getElementById('message-screen').style.display = 'none';
+    if (!keepScore) {
+        gameState.score = 0;
+        gameState.level = 1;
+    }
+    
+    // Resize canvas
+    canvas.width = document.getElementById('game-container').offsetWidth;
+    canvas.height = document.getElementById('game-container').offsetHeight;
+
+    generateTerrain();
+    resetLander();
+    
+    gameState.screen = 'PLAYING';
+    lastTime = performance.now();
+    
+    // Reiniciar loop si paró
+    if (!animationId) requestAnimationFrame(gameLoop);
+}
+
+// --- RENDERING ---
+
+function drawLander() {
+    if (!lander.visible) return;
+
+    ctx.save();
+    ctx.translate(lander.x, lander.y);
+    ctx.rotate(lander.angle + Math.PI / 2); // Ajuste porque 0 es derecha en canvas
+    
+    ctx.strokeStyle = '#fff'; // Nave blanca para contraste
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    // Módulo lunar simplificado (estilo Atari)
+    ctx.moveTo(-8, 8); // Pata izq
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(0, -10); // Punta
+    ctx.lineTo(6, -6);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(8, 8); // Pata der
+    ctx.moveTo(-4, 0);
+    ctx.lineTo(4, 0); // Base cuerpo
+    ctx.stroke();
+
+    // Dibujar fuego si hay empuje
+    if (lander.thrusting) {
+        ctx.strokeStyle = '#ffaa00';
+        ctx.beginPath();
+        ctx.moveTo(-4, 2);
+        ctx.lineTo(0, 15 + Math.random() * 10);
+        ctx.lineTo(4, 2);
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+function drawTerrain() {
+    ctx.strokeStyle = '#00ff00';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (terrainPoints.length > 0) {
+        ctx.moveTo(terrainPoints[0].x, terrainPoints[0].y);
+        for (let i = 1; i < terrainPoints.length; i++) {
+            ctx.lineTo(terrainPoints[i].x, terrainPoints[i].y);
+        }
+    }
+    ctx.stroke();
+
+    // Resaltar zonas de aterrizaje y multiplicadores
+    ctx.fillStyle = "#00ff00";
+    ctx.textAlign = "center";
+    ctx.font = "12px 'Share Tech Mono'";
+    landingPads.forEach(pad => {
+        const midX = (pad.x1 + pad.x2) / 2;
+        ctx.fillText(`x${pad.multiplier}`, midX, pad.y + 15);
+        
+        // Línea debajo para resaltar que es plano
+        ctx.beginPath();
+        ctx.moveTo(pad.x1, pad.y + 2);
+        ctx.lineTo(pad.x2, pad.y + 2);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    });
+}
+
+function drawParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+        }
+
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.fillRect(p.x, p.y, 2, 2);
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+function drawHUD() {
+    // Actualizar DOM
+    document.getElementById('scoreVal').innerText = gameState.score.toString().padStart(4, '0');
+    document.getElementById('fuelVal').innerText = Math.floor(gameState.fuel);
+    
+    const vs = -lander.vy.toFixed(0); // Invertir para que positivo sea subir
+    const hs = Math.abs(lander.vx).toFixed(0);
+    const alt = Math.max(0, (600 - lander.y) / 10).toFixed(0);
+
+    const vsEl = document.getElementById('vsVal');
+    const hsEl = document.getElementById('hsVal');
+
+    vsEl.innerText = vs;
+    hsEl.innerText = hs;
+    document.getElementById('altVal').innerText = alt;
+
+    // Alertas visuales
+    if (Math.abs(lander.vy) > MAX_LANDING_VELOCITY_Y) vsEl.className = "red-text blink";
+    else vsEl.className = "";
+
+    if (Math.abs(lander.vx) > MAX_LANDING_VELOCITY_X) hsEl.className = "red-text blink";
+    else hsEl.className = "";
+
+    if (gameState.fuel < 100) document.getElementById('fuelVal').className = "red-text blink";
+    else document.getElementById('fuelVal').className = "";
+}
+
+// --- MAIN LOOP ---
+
+function gameLoop(timestamp) {
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05); // Max 50ms para evitar saltos grandes
+    lastTime = timestamp;
+
+    if (gameState.screen === 'PLAYING') {
+        // Rotación
+        if (keys.ArrowLeft) lander.angle -= ROTATION_SPEED * dt;
+        if (keys.ArrowRight) lander.angle += ROTATION_SPEED * dt;
+
+        // Física Empuje
+        lander.thrusting = (keys.ArrowUp && gameState.fuel > 0);
+        
+        if (lander.thrusting) {
+            const tx = Math.cos(lander.angle) * THRUST_POWER;
+            const ty = Math.sin(lander.angle) * THRUST_POWER;
+            
+            lander.vx += tx * dt;
+            lander.vy += ty * dt;
+            
+            gameState.fuel -= 30 * dt; // Consumo
+            
+            // Audio y Partículas
+            AudioSys.playThrust();
+            createThrustParticles(lander.x, lander.y, lander.angle);
+        } else {
+            AudioSys.stopThrust();
+        }
+
+        // Física Gravedad
+        lander.vy += GRAVITY * dt;
+
+        // Movimiento
+        lander.x += lander.vx * dt;
+        lander.y += lander.vy * dt;
+
+        checkCollision();
+    }
+
+    // Dibujado
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    drawTerrain();
+    drawLander();
+    drawParticles(dt);
+    drawHUD();
+
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+// --- INIT ---
+
+window.onload = () => {
+    // Config inicial
+    canvas.width = document.getElementById('game-container').offsetWidth;
+    canvas.height = document.getElementById('game-container').offsetHeight;
+    
+    // Listener inicial para botón Start
+    document.getElementById('start-btn').onclick = () => {
+        AudioSys.init(); // Iniciar contexto de audio con interacción usuario
+        resetGame(false);
+    };
+
+    // Ajuste al cambiar tamaño de ventana
+    window.addEventListener('resize', () => {
+        canvas.width = document.getElementById('game-container').offsetWidth;
+        canvas.height = document.getElementById('game-container').offsetHeight;
+        if(gameState.screen !== 'PLAYING') generateTerrain(); // Regenerar si estamos en menu
+    });
+};
+
+</script>
+</body>
+</html>
